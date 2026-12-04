@@ -19,8 +19,8 @@
     <script type="module">
         import * as THREE from 'three';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-        // Get the model URL from the iframe's query parameters
         const urlParams = new URLSearchParams(window.location.search);
         const modelUrl = urlParams.get('model');
 
@@ -28,43 +28,67 @@
             document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">No model URL provided</p>';
         } else {
             const scene = new THREE.Scene();
-            const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-            const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
             
+            // Adjust FOV and aspect ratio for the small iframe
+            const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
             document.body.appendChild(renderer.domElement);
 
             // Lighting
-            const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
             scene.add(ambientLight);
+            
             const dirLight = new THREE.DirectionalLight(0xffffff, 2);
             dirLight.position.set(5, 10, 7);
             scene.add(dirLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xffffff, 1);
+            fillLight.position.set(-5, 0, 5);
+            scene.add(fillLight);
 
             const loader = new GLTFLoader();
             loader.load(modelUrl, function (gltf) {
                 const model = gltf.scene;
                 
-                // Auto-center and scale
+                // 1. Calculate the bounding box of the model
                 const box = new THREE.Box3().setFromObject(model);
-                const size = box.getSize(new THREE.Vector3()).length();
+                const size = box.getSize(new THREE.Vector3());
                 const center = box.getCenter(new THREE.Vector3());
                 
-                model.position.x += (model.position.x - center.x);
-                model.position.y += (model.position.y - center.y);
-                model.position.z += (model.position.z - center.z);
+                // 2. Center the model at 0,0,0
+                model.position.sub(center);
                 
-                camera.position.z = size * 1.5;
+                // 3. Auto-scale: Make sure the largest dimension is a fixed size (e.g., 2 units)
+                const maxDimension = Math.max(size.x, size.y, size.z);
+                const targetSize = 2.5; // Adjust this if cars are still too big/small
+                const scale = targetSize / maxDimension;
+                model.scale.set(scale, scale, scale);
+
+                // 4. Set camera distance based on the new scaled size
+                camera.position.set(0, 1, 4); // x, y, z
+                camera.lookAt(0, 0, 0);
+
                 scene.add(model);
 
-                // Auto-rotate
+                // 5. Allow the user to drag to rotate
+                const controls = new OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controls.enableZoom = false; // Prevents zooming inside the iframe
+
                 function animate() {
                     requestAnimationFrame(animate);
-                    model.rotation.y += 0.01;
+                    model.rotation.y += 0.005; // Slow, smooth rotation
+                    controls.update();
                     renderer.render(scene, camera);
                 }
                 animate();
+
             }, undefined, function (error) {
+                console.error(error);
                 document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">Failed to load 3D Model</p>';
             });
         }
