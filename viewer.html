@@ -25,71 +25,82 @@
         const modelUrl = urlParams.get('model');
 
         if (!modelUrl) {
-            document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">No model URL provided</p>';
+            document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">No model URL</p>';
         } else {
             const scene = new THREE.Scene();
             
-            // Adjust FOV and aspect ratio for the small iframe
+            // Setup Camera
             const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
             
+            // Setup Renderer
             const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setPixelRatio(window.devicePixelRatio);
             document.body.appendChild(renderer.domElement);
 
-            // Lighting
+            // Studio Lighting
             const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
             scene.add(ambientLight);
-            
-            const dirLight = new THREE.DirectionalLight(0xffffff, 2);
-            dirLight.position.set(5, 10, 7);
-            scene.add(dirLight);
-            
-            const fillLight = new THREE.DirectionalLight(0xffffff, 1);
-            fillLight.position.set(-5, 0, 5);
-            scene.add(fillLight);
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 2);
+            dirLight1.position.set(5, 10, 7);
+            scene.add(dirLight1);
+            const dirLight2 = new THREE.DirectionalLight(0xffffff, 1);
+            dirLight2.position.set(-5, 0, 5);
+            scene.add(dirLight2);
 
             const loader = new GLTFLoader();
             loader.load(modelUrl, function (gltf) {
                 const model = gltf.scene;
                 
-                // 1. Calculate the bounding box of the model
+                // 1. Hide any invisible helper objects that mess up the bounding box
+                model.traverse((child) => {
+                    if (child.isMesh && (!child.geometry || child.geometry.attributes.position.count === 0)) {
+                        child.visible = false;
+                    }
+                });
+
+                // 2. Calculate the TRUE bounding box (ignoring invisible objects)
                 const box = new THREE.Box3().setFromObject(model);
                 const size = box.getSize(new THREE.Vector3());
                 const center = box.getCenter(new THREE.Vector3());
                 
-                // 2. Center the model at 0,0,0
-                model.position.sub(center);
+                // 3. Re-center the model perfectly
+                model.position.x += (model.position.x - center.x);
+                model.position.y += (model.position.y - center.y);
+                model.position.z += (model.position.z - center.z);
                 
-                // 3. Auto-scale: Make sure the largest dimension is a fixed size (e.g., 2 units)
+                // 4. Auto-scale based on the longest side of the car
                 const maxDimension = Math.max(size.x, size.y, size.z);
-                const targetSize = 2.5; // Adjust this if cars are still too big/small
+                const targetSize = 4.0; // Adjust this if the car is too small/large
                 const scale = targetSize / maxDimension;
                 model.scale.set(scale, scale, scale);
 
-                // 4. Set camera distance based on the new scaled size
-                camera.position.set(0, 1, 4); // x, y, z
+                // 5. Force the camera to a 3/4 showroom angle
+                camera.position.set(4, 3, 6);
                 camera.lookAt(0, 0, 0);
 
                 scene.add(model);
 
-                // 5. Allow the user to drag to rotate
+                // 6. Add controls (Drag to rotate)
                 const controls = new OrbitControls(camera, renderer.domElement);
                 controls.enableDamping = true;
                 controls.dampingFactor = 0.05;
-                controls.enableZoom = false; // Prevents zooming inside the iframe
+                controls.enableZoom = false;
+                controls.target.set(0, 0, 0); // Lock look-at to center
 
                 function animate() {
                     requestAnimationFrame(animate);
-                    model.rotation.y += 0.005; // Slow, smooth rotation
+                    
+                    // SLOW auto-rotate. Remove this line if you want it fully manual.
+                    model.rotation.y += 0.005; 
+                    
                     controls.update();
                     renderer.render(scene, camera);
                 }
                 animate();
 
             }, undefined, function (error) {
-                console.error(error);
-                document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">Failed to load 3D Model</p>';
+                document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:50%;font-family:sans-serif;">Failed to load Model</p>';
             });
         }
     </script>
