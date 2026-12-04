@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <style>
         body { margin: 0; overflow: hidden; background: #111; }
-        canvas { display: block; width: 100vw; height: 100vh; }
+        canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+        canvas:active { cursor: grabbing; }
     </style>
     <script type="importmap">
       {
@@ -52,14 +53,14 @@
             loader.load(modelUrl, function (gltf) {
                 const model = gltf.scene;
                 
-                // 1. Hide any invisible helper objects that mess up the bounding box
+                // 1. Hide invisible helper objects
                 model.traverse((child) => {
                     if (child.isMesh && (!child.geometry || child.geometry.attributes.position.count === 0)) {
                         child.visible = false;
                     }
                 });
 
-                // 2. Calculate the TRUE bounding box (ignoring invisible objects)
+                // 2. Calculate bounding box and center
                 const box = new THREE.Box3().setFromObject(model);
                 const size = box.getSize(new THREE.Vector3());
                 const center = box.getCenter(new THREE.Vector3());
@@ -69,32 +70,34 @@
                 model.position.y += (model.position.y - center.y);
                 model.position.z += (model.position.z - center.z);
                 
-                // 4. Auto-scale based on the longest side of the car
+                // 4. Auto-scale based on the longest side
                 const maxDimension = Math.max(size.x, size.y, size.z);
-                const targetSize = 4.0; // Adjust this if the car is too small/large
+                const targetSize = 4.0; 
                 const scale = targetSize / maxDimension;
                 model.scale.set(scale, scale, scale);
 
-                // 5. Force the camera to a 3/4 showroom angle
-                camera.position.set(4, 3, 6);
-                camera.lookAt(0, 0, 0);
-
                 scene.add(model);
 
-                // 6. Add controls (Drag to rotate)
+                // 5. Setup Mouse Controls
                 const controls = new OrbitControls(camera, renderer.domElement);
-                controls.enableDamping = true;
+                controls.enableDamping = true;  // Smooth movement
                 controls.dampingFactor = 0.05;
-                controls.enableZoom = false;
-                controls.target.set(0, 0, 0); // Lock look-at to center
+                controls.enableZoom = false;    // Disable zooming
+                controls.enablePan = false;     // Disable panning
+                
+                // Restrict vertical angle so you can't look from under the floor
+                controls.minPolarAngle = Math.PI / 4; 
+                controls.maxPolarAngle = Math.PI / 2;
 
+                // Initial camera position (3/4 angle)
+                camera.position.set(4, 3, 6);
+                controls.target.set(0, 0, 0); // Look exactly at the center of the car
+                controls.update();
+
+                // 6. Animation Loop (No auto-rotation now)
                 function animate() {
                     requestAnimationFrame(animate);
-                    
-                    // SLOW auto-rotate. Remove this line if you want it fully manual.
-                    model.rotation.y += 0.005; 
-                    
-                    controls.update();
+                    controls.update(); // Required for damping (smooth drag)
                     renderer.render(scene, camera);
                 }
                 animate();
